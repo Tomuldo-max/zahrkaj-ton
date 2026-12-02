@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zahrkaj tón</title>
+<style>
+:root{--bg:#f3efe6;--ink:#1d2433;--mut:#6b7385;--card:#fff;--acc:#2f5d50;--accT:#fff;--hit:#f2b632}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141a26;--ink:#eef1f7;--mut:#98a2b8;--card:#1f2736;--acc:#7fd1b4;--accT:#10261e;--hit:#f2b632}}
+:root[data-theme="dark"]{--bg:#141a26;--ink:#eef1f7;--mut:#98a2b8;--card:#1f2736;--acc:#7fd1b4;--accT:#10261e;--hit:#f2b632}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{background:var(--bg);color:var(--ink);font-family:"Trebuchet MS",system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:20px 16px;gap:18px;overflow-x:hidden}
+h1{margin:0;font-size:1.6rem;letter-spacing:.01em}
+p{margin:0;color:var(--mut);text-align:center;max-width:32ch;line-height:1.4}
+#stage{width:min(62vw,240px);aspect-ratio:1;border-radius:50%;background:var(--card);display:grid;place-items:center;text-align:center;border:3px solid var(--acc);transition:transform .15s}
+#stage.hit{animation:hit .5s ease-out}
+@keyframes hit{0%{transform:scale(1) rotate(0)}20%{transform:scale(1.08) rotate(-6deg);border-color:var(--hit)}50%{transform:scale(1.04) rotate(5deg)}100%{transform:scale(1) rotate(0)}}
+#note{font-size:3.6rem;font-weight:700;line-height:1}
+#freq{font-size:.9rem;color:var(--mut)}
+#grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;width:100%;max-width:420px}
+.n{border:2px solid transparent;background:var(--card);color:var(--ink);border-radius:14px;padding:14px 0;font-size:1.1rem;font-weight:700;font-family:inherit}
+.n small{display:block;font-weight:400;font-size:.7rem;color:var(--mut)}
+.n.sel{background:var(--acc);color:var(--accT);border-color:var(--acc)}
+.n.sel small{color:inherit}
+.n:focus-visible,.btn:focus-visible{outline:3px solid var(--hit);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%;max-width:420px}
+.btn{flex:1;min-width:140px;border:0;border-radius:14px;padding:14px;font-size:1rem;font-weight:700;font-family:inherit;background:var(--card);color:var(--ink)}
+.btn.main{background:var(--acc);color:var(--accT)}
+label{display:flex;flex-direction:column;gap:6px;width:100%;max-width:420px;font-size:.85rem;color:var(--mut)}
+input[type=range]{width:100%;accent-color:var(--acc)}
+#msg{min-height:1.2em;font-size:.85rem;color:var(--mut);text-align:center}
+</style>
+</head>
+<body>
+<h1>Zahrkaj tón</h1>
+<p>Vyber tón, potom zatras telefónom.</p>
+<div id="stage"><div><div id="note">C</div><div id="freq">261,6 Hz</div></div></div>
+<div id="grid"></div>
+<label>Citlivosť trasenia
+<input id="sens" type="range" min="8" max="35" value="18">
+</label>
+<div class="row">
+<button class="btn main" id="start">Zapnúť trasenie</button>
+<button class="btn" id="tap">Zahrať tón</button>
+</div>
+<div id="msg">Najprv zapni trasenie.</div>
+<script>
+(function(){
+var notes=[["C",261.63],["C#",277.18],["D",293.66],["D#",311.13],["E",329.63],["F",349.23],["F#",369.99],["G",392.00],["G#",415.30],["A",440.00],["A#",466.16],["H",493.88]];
+var cur=9, ctx=null, last=0, on=false;
+var $=function(i){return document.getElementById(i)};
+var grid=$("grid"),note=$("note"),freq=$("freq"),stage=$("stage"),msg=$("msg");
+
+notes.forEach(function(n,i){
+  var b=document.createElement("button");
+  b.className="n";b.innerHTML=n[0]+"<small>"+Math.round(n[1])+" Hz</small>";
+  b.onclick=function(){select(i);play(true)};
+  grid.appendChild(b);
+});
+function select(i){
+  cur=i;
+  [].forEach.call(grid.children,function(c,k){c.classList.toggle("sel",k===i)});
+  note.textContent=notes[i][0];
+  freq.textContent=notes[i][1].toFixed(1).replace(".",",")+" Hz";
+}
+select(cur);
+
+function audio(){
+  if(!ctx){var AC=window.AudioContext||window.webkitAudioContext;ctx=new AC();}
+  if(ctx.state==="suspended")ctx.resume();
+  return ctx;
+}
+function play(){
+  var c=audio(),t=c.currentTime;
+  var o=c.createOscillator(),g=c.createGain();
+  o.type="triangle";o.frequency.value=notes[cur][1];
+  g.gain.setValueAtTime(0,t);
+  g.gain.linearRampToValueAtTime(.6,t+.02);
+  g.gain.exponentialRampToValueAtTime(.001,t+1.2);
+  o.connect(g);g.connect(c.destination);
+  o.start(t);o.stop(t+1.25);
+  stage.classList.remove("hit");void stage.offsetWidth;stage.classList.add("hit");
+  if(navigator.vibrate)try{navigator.vibrate(40)}catch(e){}
+}
+
+function onMotion(e){
+  var a=e.accelerationIncludingGravity||e.acceleration;
+  if(!a)return;
+  var x=a.x||0,y=a.y||0,z=a.z||0;
+  var mag=Math.sqrt(x*x+y*y+z*z);
+  var limit=+$("sens").value+ (e.accelerationIncludingGravity?9.8*0.6:0);
+  var now=Date.now();
+  if(mag>limit && now-last>450){last=now;play();}
+}
+function enable(){
+  audio();
+  var DM=window.DeviceMotionEvent;
+  if(!DM){msg.textContent="Tento prehliadač nepodporuje senzory. Použi tlačidlo Zahrať tón.";return;}
+  if(typeof DM.requestPermission==="function"){
+    DM.requestPermission().then(function(r){
+      if(r==="granted")listen();else msg.textContent="Prístup k senzorom bol zamietnutý. Povoľ ho v nastaveniach Safari.";
+    }).catch(function(){msg.textContent="Senzory sa nepodarilo zapnúť.";});
+  } else listen();
+}
+function listen(){
+  if(on)return;on=true;
+  window.addEventListener("devicemotion",onMotion);
+  $("start").textContent="Trasenie zapnuté";
+  msg.textContent="Zatras telefónom a zahrá sa tón "+notes[cur][0]+".";
+}
+$("start").onclick=enable;
+$("tap").onclick=function(){play()};
+})();
+</script>
+</body>
+</html>
